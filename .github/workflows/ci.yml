@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "Linux GCC",   os: ubuntu-latest,  cc: gcc,   cxx: g++,     xval: "ON"  }
+          - { name: "Linux Clang", os: ubuntu-latest,  cc: clang, cxx: clang++, xval: "ON"  }
+          - { name: "macOS",       os: macos-latest,   cc: "",    cxx: "",      xval: "OFF" }
+          - { name: "Windows MSVC", os: windows-latest, cc: "",   cxx: "",      xval: "OFF" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.cxx }}" ]; then export CC=${{ matrix.cc }} CXX=${{ matrix.cxx }}; fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTE_BUILD_XVAL=${{ matrix.xval }}
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Benchmarks (smoke run)
+        if: runner.os == 'Linux'
+        run: |
+          ./build/bench/bench_parser --quick
+          ./build/bench/bench_ring --quick
+          ./build/bench/bench_pipeline --quick
+
+  sanitizers:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "ASan + UBSan", sanitizer: address }
+          - { name: "TSan",         sanitizer: thread }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DTE_SANITIZE=${{ matrix.sanitizer }}
+          -DTE_BUILD_XVAL=ON -DTE_BUILD_BENCH=OFF
+        env:
+          CC: clang
+          CXX: clang++
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+        env:
+          TSAN_OPTIONS: halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+
+  generated-code:
+    name: Generated code is up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/mavgen.py
+      - run: git diff --exit-code
