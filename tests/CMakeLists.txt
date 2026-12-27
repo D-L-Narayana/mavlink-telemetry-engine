@@ -10,6 +10,9 @@ add_executable(te_tests
 )
 target_link_libraries(te_tests PRIVATE telemetry_engine)
 target_include_directories(te_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(te_tests PRIVATE -Wall -Wextra)  # also checks the public headers
+endif()
 if(TE_SANITIZE)
   target_compile_definitions(te_tests PRIVATE TE_TEST_SANITIZED=1)
 endif()

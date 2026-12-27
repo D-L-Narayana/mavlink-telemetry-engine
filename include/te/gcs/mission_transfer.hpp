@@ -119,7 +119,7 @@ public:
                         result_ = m.type;
                         if (m.type == MAV_MISSION_ACCEPTED) {
                             // An ACK before the last item was requested means the vehicle aborted.
-                            if (items_.empty() || next_seq_ + 1 >= items_.size()) {
+                            if (items_.empty() || static_cast<std::size_t>(next_seq_) + 1 >= items_.size()) {
                                 state_ = State::Done;
                             } else {
                                 fail("vehicle acknowledged before all items were sent");
@@ -205,7 +205,7 @@ public:
                     last_tx_s_ = now_s;
                     send_(enc_.mission_count(target_, static_cast<std::uint16_t>(items_.size())));
                 }
-            } else if (next_seq_ + 1 == items_.size()) {
+            } else if (static_cast<std::size_t>(next_seq_) + 1 == items_.size()) {
                 // The last item is out but no MISSION_ACK came back: either the item or the ACK was
                 // lost. Resend the item, as the protocol specification asks. A vehicle that already
                 // stored the mission acknowledges again (PX4) or answers with an error (ArduPilot);
